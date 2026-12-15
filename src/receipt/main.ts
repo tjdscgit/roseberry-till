@@ -45,7 +45,7 @@ function render(d: ReceiptData) {
   root.append(head);
 
   const meta = el("p", "meta");
-  meta.textContent = `${when.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · ${when.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })} · Sale ${d.n}`;
+  meta.textContent = `${when.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · ${when.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })} · Sale ${Number.isFinite(d.k) ? `${d.k}-` : ""}${d.n}`;
   root.append(meta);
 
   const list = el("ul", "lines");

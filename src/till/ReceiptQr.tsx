@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import qrcode from "qrcode-generator";
 import type { Sale } from "./types";
 import { money } from "./money";
+import { saleNo } from "./till";
 import { receiptUrl } from "./receipt";
 
 const QUIET = 4; // blank modules around the code, needed by phone cameras
@@ -25,7 +26,7 @@ export function ReceiptQr({ sale, closeLabel, onClose }: { sale: Sale; closeLabe
   const qr = useMemo(() => qrPath(receiptUrl(sale)), [sale]);
   return (
     <div className="backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="dialog receipt-qr" role="dialog" aria-modal="true" aria-label={`Receipt for sale ${sale.number}`}>
+      <section className="dialog receipt-qr" role="dialog" aria-modal="true" aria-label={`Receipt for sale ${saleNo(sale)}`}>
         <h2>Scan for your receipt</h2>
         <p className="sub">Point your phone camera at the code</p>
         {qr ? (
@@ -37,7 +38,7 @@ export function ReceiptQr({ sale, closeLabel, onClose }: { sale: Sale; closeLabe
           <p className="sub">This sale has too many items for one QR code.</p>
         )}
         <p className="num" style={{ fontSize: 22, fontWeight: 700 }}>
-          Sale {sale.number} · {money(sale.total)} · {sale.lines.length} item{sale.lines.length === 1 ? "" : "s"}
+          Sale {saleNo(sale)} · {money(sale.total)} · {sale.lines.length} item{sale.lines.length === 1 ? "" : "s"}
         </p>
         <button className="btn-go" onClick={onClose}>
           {closeLabel}

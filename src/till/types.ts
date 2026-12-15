@@ -57,6 +57,8 @@ export interface Sale {
   acknowledged?: boolean;
   // Which till took it (see deviceId in storage.ts). Only that till chases its card result.
   device?: string;
+  // The till number that iPad had at the time (1 or 2). Sale numbers count up separately per till.
+  till?: number;
   // Made-up sale loaded for testing; can be removed in one go from the report screen.
   test?: boolean;
 }

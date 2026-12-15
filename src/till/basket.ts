@@ -102,7 +102,7 @@ const csvCell = (v: string | number) => {
 
 // One row per line sold, for spreadsheets and QuickBooks.
 export function salesCsv(sales: Sale[]): string {
-  const head = ["Date", "Time", "Sale", "Paid by", "Item", "SKU", "Option", "Qty", "Kg", "Unit price", "Amount", "GST", "Card transaction"];
+  const head = ["Date", "Time", "Sale", "Paid by", "Item", "SKU", "Option", "Qty", "Kg", "Unit price", "Amount", "GST", "Card transaction", "Till"];
   const rows = sales
     .filter((s) => s.status === "complete")
     .flatMap((s) => {
@@ -121,6 +121,7 @@ export function salesCsv(sales: Sale[]): string {
         (l.amount / 100).toFixed(2),
         l.gst === "taxable" ? "GST" : "GST free",
         s.card?.transactionUuid ?? "",
+        s.till ?? "",
       ]);
     });
   return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");

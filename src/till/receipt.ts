@@ -11,6 +11,7 @@ export type ReceiptLine = [string, string, 0 | 1, number, number, number, 0 | 1]
 export interface ReceiptData {
   v: 1;
   n: number; // sale number
+  k?: number; // till number
   t: number; // time, seconds since epoch
   p: "card" | "cash";
   T: number; // total, cents
@@ -24,6 +25,7 @@ export function receiptData(sale: Sale): ReceiptData {
   return {
     v: 1,
     n: sale.number,
+    ...(sale.till ? { k: sale.till } : {}),
     t: Math.round(Date.parse(sale.createdAt) / 1000),
     p: sale.method,
     T: sale.total,

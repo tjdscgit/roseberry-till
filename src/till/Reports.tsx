@@ -4,6 +4,7 @@ import { money } from "./money";
 import { salesCsv, summarise } from "./basket";
 import { loadLog, useCash, useSettings } from "./storage";
 import { CloseDay, dayLabel, uncounted } from "./CloseDay";
+import { saleNo, totalsByTill } from "./till";
 import { ReceiptQr } from "./ReceiptQr";
 
 function download(name: string, text: string, type: string) {
@@ -68,9 +69,9 @@ function Calendar({ pick, salesDays, onPick, onClose }: { pick: [string, string]
   return (
     <div className="calendar" role="dialog" aria-label="Pick dates">
       <div className="cal-head">
-        <button className="pill" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>�</button>
+        <button className="pill" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
         <strong>{month.toLocaleDateString("en-AU", { month: "long", year: "numeric" })}</strong>
-        <button className="pill" aria-label="Next month" disabled={ymd(new Date(month.getFullYear(), month.getMonth() + 1, 1)) > todayYmd} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>�</button>
+        <button className="pill" aria-label="Next month" disabled={ymd(new Date(month.getFullYear(), month.getMonth() + 1, 1)) > todayYmd} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
       </div>
       <div className="cal-grid">
         {WEEKDAYS.map((w, i) => <span key={i} className="wd">{w}</span>)}
@@ -117,7 +118,7 @@ export function Reports({ sales, onReplace }: { sales: Sale[]; onReplace: (list:
   const salesDays = useMemo(() => new Set(sales.filter((s) => s.status === "complete").map((s) => ymd(new Date(s.createdAt)))), [sales]);
   const [from, to] = range(period, pick);
   const oneDay = ymd(from) === ymd(addDays(to, -1));
-  const customLabel = oneDay ? short(from) : `${short(from)} � ${short(addDays(to, -1))}`;
+  const customLabel = oneDay ? short(from) : `${short(from)} – ${short(addDays(to, -1))}`;
   const label = period === "custom" ? customLabel : PERIODS.find((p) => p.id === period)!.label;
   const fileStamp = period === "all" ? "all-time" : oneDay ? ymd(from) : `${ymd(from)}-to-${ymd(addDays(to, -1))}`;
   const today = useMemo(
@@ -126,6 +127,7 @@ export function Reports({ sales, onReplace }: { sales: Sale[]; onReplace: (list:
     [sales, from.getTime(), to.getTime()]
   );
   const sum = useMemo(() => summarise(today), [today]);
+  const byTill = useMemo(() => totalsByTill(today), [today]);
   const [settings, setSettings] = useSettings();
   const [feeRate, setFeeRate] = useState(() => settings.feeRate?.toString() ?? "");
   // Another till changed the fee: show it, unless this box already says the same number.
@@ -243,6 +245,29 @@ export function Reports({ sales, onReplace }: { sales: Sale[]; onReplace: (list:
               )}
             </tbody>
           </table>
+          {byTill.length > 0 && (
+            <>
+              <h2>By till</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Till</th>
+                    <th scope="col" style={{ textAlign: "right" }}>Card</th>
+                    <th scope="col" style={{ textAlign: "right" }}>Cash</th>
+                  </tr>
+                </thead>
+                <tbody className="num">
+                  {byTill.map((t) => (
+                    <tr key={t.label}>
+                      <td>{t.label}</td>
+                      <td className="r">{money(t.card)}</td>
+                      <td className="r">{money(t.cash)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
           {open.length > 0 && (
             <>
               <h2>Card payments not settled</h2>
@@ -250,7 +275,7 @@ export function Reports({ sales, onReplace }: { sales: Sale[]; onReplace: (list:
                 {open.map((s) => (
                   <div key={s.id} className="c">
                     <span className="grow">
-                      Sale {s.number} · {timeOf(s)}
+                      Sale {saleNo(s)} · {timeOf(s)}
                     </span>
                     <strong className="num">{money(s.total)}</strong>
                     <span>{STATUS_TEXT[s.status]}</span>
@@ -303,7 +328,7 @@ export function Reports({ sales, onReplace }: { sales: Sale[]; onReplace: (list:
             {recent.map((s) => (
               <div key={s.id} className="c">
                 <span className="grow">
-                  Sale {s.number} · {timeOf(s)} · {s.method === "card" ? "Card" : "Cash"} · {s.lines.map((l) => l.name).join(", ")}
+                  Sale {saleNo(s)} · {timeOf(s)} · {s.method === "card" ? "Card" : "Cash"} · {s.lines.map((l) => l.name).join(", ")}
                 </span>
                 <strong className="num">{money(s.total)}</strong>
                 <button className="btn-plain" style={{ minHeight: 44, padding: "0 16px", fontSize: 17, borderWidth: 2 }} onClick={() => setReceiptFor(s)}>

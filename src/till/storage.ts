@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
-import { putConfig, putSale, removeSale, watchConfig, watchSales } from "./firebase";
+import { changeConfigList, putConfig, putSale, removeSale, watchConfig, watchSales } from "./firebase";
 
-import type { CashBook, HeldSale, Sale } from "./types";
+import type { CashBook, DayClose, HeldSale, Payout, Sale } from "./types";
 
 // localStorage is this iPad's own record, written synchronously so nothing is lost if the page
 // dies mid-payment. Sales and shared settings are also copied to Firebase, so every till sees
@@ -42,6 +42,17 @@ export const deviceId: string = (() => {
   write(DEVICE_KEY, id);
   return id;
 })();
+
+// Which till this iPad is, chosen once on the iPad and never synced.
+const TILL_KEY = "roseberry-till.till.v1";
+export function useTill() {
+  const [till, setTill] = useState<number | null>(() => read<number | null>(TILL_KEY, null));
+  const save = useCallback((n: number) => {
+    write(TILL_KEY, n);
+    setTill(n);
+  }, []);
+  return [till, save] as const;
+}
 
 // Sales made before sync existed have no device; they were made on this iPad.
 export const isMine = (s: Sale) => !s.device || s.device === deviceId;
@@ -131,7 +142,7 @@ function useShared<T>(name: string, key: string, fallback: T, adopt?: (mine: T, 
     (v: T) => {
       write(key, v);
       tell(key, v);
-      putConfig(name, v).catch((e) => syncFailed(name === "home" ? "Front page not saved online" : name === "cash" ? "Cash count not saved online" : "Settings not saved online", e));
+      putConfig(name, v).catch((e) => syncFailed(name === "home" ? "Front page not saved online" : "Settings not saved online", e));
     },
     [name, key]
   );
@@ -234,7 +245,7 @@ export function useSales(user: User | null | undefined) {
   const all = useCallback(() => ref.current, []);
 
   const nextNumber = useCallback(
-    () => ref.current.filter((s) => isToday(s.createdAt)).reduce((n, s) => Math.max(n, s.number), 0) + 1,
+    (till: number) => ref.current.filter((s) => s.till === till && isToday(s.createdAt)).reduce((n, s) => Math.max(n, s.number), 0) + 1,
     []
   );
 
@@ -318,4 +329,27 @@ export function useHeld() {
 
 // Paid-outs and cash counts, shared by every till (one cash tin).
 const CASH_KEY = "roseberry-till.cash.v1";
-export const useCash = () => useShared<CashBook>("cash", CASH_KEY, { payouts: [], closes: [] });
+const EMPTY_BOOK: CashBook = { payouts: [], closes: [] };
+const bookOf = (b: Partial<CashBook>): CashBook => ({ payouts: b.payouts ?? [], closes: b.closes ?? [] });
+
+// Entries are added and removed one at a time, never by saving the whole book, so two iPads
+// changing it together (or one of them offline) can't wipe out each other's entries.
+function changeBook<K extends keyof CashBook>(list: K, action: "add" | "remove", item: CashBook[K][number]) {
+  const book = bookOf(read<Partial<CashBook>>(CASH_KEY, EMPTY_BOOK));
+  const rest = (book[list] as (Payout | DayClose)[]).filter((x) => x.id !== item.id);
+  const next = { ...book, [list]: action === "add" ? [...rest, item] : rest };
+  write(CASH_KEY, next);
+  tell(CASH_KEY, next);
+  changeConfigList("cash", list, action, item).catch((e) => syncFailed("Cash count not saved online", e));
+}
+const cashActions = {
+  addPayout: (p: Payout) => changeBook("payouts", "add", p),
+  removePayout: (p: Payout) => changeBook("payouts", "remove", p),
+  addClose: (c: DayClose) => changeBook("closes", "add", c),
+  removeClose: (c: DayClose) => changeBook("closes", "remove", c),
+};
+export function useCash() {
+  const [value] = useShared<CashBook>("cash", CASH_KEY, EMPTY_BOOK);
+  const book = useMemo(() => bookOf(value), [value]);
+  return [book, cashActions] as const;
+}

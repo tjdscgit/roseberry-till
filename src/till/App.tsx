@@ -6,12 +6,14 @@ import { Products } from "./Products";
 import { SalesList } from "./SalesList";
 import { money } from "./money";
 import { addEach, addWeight, basketTotal, changeQty, removeLine, summarise } from "./basket";
-import { deviceId, isMine, isToday, useHeld, useSales, useSync } from "./storage";
+import { deviceId, isMine, isToday, useHeld, useSales, useSync, useTill } from "./storage";
 import { newReference, usePayments } from "./payments";
 import { Back, WifiOff } from "./Icons";
 import { Sell } from "./Sell";
 import { OptionDialog } from "./OptionDialog";
 import { Card, Cash, Done } from "./Checkout";
+import { saleNo, usedElsewhereToday } from "./till";
+import { TillDialog } from "./TillDialog";
 import { Reports } from "./Reports";
 
 type Screen =
@@ -64,6 +66,10 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>({ name: "sell" });
   const [picking, setPicking] = useState<Product | null>(null);
 
+  const [till, setTill] = useTill();
+  const [tillOpen, setTillOpen] = useState(false);
+  const tillClash = useMemo(() => till !== null && usedElsewhereToday(sales, till), [sales, till]);
+
   const total = basketTotal(lines);
   const [held, setHeld] = useHeld();
   const hold = () => {
@@ -102,16 +108,18 @@ export default function App() {
   };
 
   const startCard = () => {
+    if (till === null) return setTillOpen(true);
     const id = crypto.randomUUID();
     const sale: Sale = {
       id,
-      number: nextNumber(),
+      number: nextNumber(till),
       createdAt: new Date().toISOString(),
       lines,
       total,
       method: "card",
       status: "card_pending",
       device: deviceId,
+      till,
       card: { reference: newReference() },
     };
     upsert(id, {}, sale); // saved before Zeller is asked, so a crash can be recovered
@@ -120,16 +128,18 @@ export default function App() {
   };
 
   const finishCash = (tendered: number) => {
+    if (till === null) return setTillOpen(true);
     const id = crypto.randomUUID();
     upsert(id, {}, {
       id,
-      number: nextNumber(),
+      number: nextNumber(till),
       createdAt: new Date().toISOString(),
       lines,
       total,
       method: "cash",
       status: "complete",
       device: deviceId,
+      till,
       cash: { tendered, change: tendered - total },
     });
     setLines([]);
@@ -157,6 +167,12 @@ export default function App() {
     screen.name === "sell" ? (
       <header className="topbar">
         <h1>Roseberry Till</h1>
+        <button className={`btn-light${till === null ? " solid" : ""}`} onClick={() => setTillOpen(true)}>
+          <span className="chip">
+            {tillClash && <span className="dot bad" />}
+            {till === null ? "Which till is this?" : tillClash ? `Till ${till} · also on another iPad` : `Till ${till}`}
+          </span>
+        </button>
         {sync.error ? (
           <button className="btn-light" onClick={() => alert(sync.error)}>
             <span className="chip"><span className="dot bad" />Sync problem</span>
@@ -173,13 +189,13 @@ export default function App() {
         {pay.status === "ready" && (
           <span className="chip">
             <span className="dot" />
-            T2 ready
+            Terminal ready
           </span>
         )}
         {pay.status === "checking" && (
           <span className="chip">
             <span className="dot warn" />
-            Checking T2…
+            Checking terminal…
           </span>
         )}
         {pay.status === "setup" && (
@@ -191,7 +207,7 @@ export default function App() {
           <button className="btn-light" disabled={pay.busy} onClick={pay.checkTerminal}>
             <span className="chip">
               <span className="dot bad" />
-              T2 problem · retry
+              Terminal problem · retry
             </span>
           </button>
         )}
@@ -216,7 +232,7 @@ export default function App() {
         <h1>
           {screen.name === "cash" && "Cash payment"}
           {screen.name === "card" && "Card payment"}
-          {screen.name === "done" && `Sale ${get(screen.saleId)?.number ?? ""}`}
+          {screen.name === "done" && `Sale ${get(screen.saleId) ? saleNo(get(screen.saleId)!) : ""}`}
           {screen.name === "reports" && "Report"}
           {screen.name === "products" && "Products"}
           {screen.name === "sales" && "Sales"}
@@ -264,14 +280,14 @@ export default function App() {
             s.status === "complete" ? (
               <div key={s.id} className="banner good" role="status">
                 <span className="grow">
-                  <strong>Sale {s.number} · {money(s.total)}:</strong> the card payment went through.
+                  <strong>Sale {saleNo(s)} · {money(s.total)}:</strong> the card payment went through.
                 </span>
                 <button onClick={() => upsert(s.id, { acknowledged: true })}>OK</button>
               </div>
             ) : (
               <div key={s.id} className="banner alert" role="alert">
                 <span className="grow">
-                  <strong>Sale {s.number} · {money(s.total)}:</strong> the card payment did NOT go through.
+                  <strong>Sale {saleNo(s)} · {money(s.total)}:</strong> the card payment did NOT go through.
                 </span>
                 <button
                   onClick={() => {
@@ -295,7 +311,7 @@ export default function App() {
             onRemove={(key) => setLines((l) => removeLine(l, key))}
             onClear={() => setLines([])}
             onCard={startCard}
-            onCash={() => setScreen({ name: "cash" })}
+            onCash={() => (till === null ? setTillOpen(true) : setScreen({ name: "cash" }))}
             held={held}
             onHold={hold}
             onResume={resume}
@@ -326,6 +342,29 @@ export default function App() {
       {screen.name === "products" && <Products products={allProducts} />}
 
       {screen.name === "sales" && <SalesList sales={sales} />}
+
+      {tillOpen && (
+        <TillDialog
+          till={till}
+          sales={sales}
+          terminal={pay.status}
+          terminalText={pay.statusText}
+          busy={pay.busy}
+          online={online}
+          unsettled={sales.filter((s) => isMine(s) && (s.status === "card_pending" || s.status === "card_unknown")).length}
+          onPick={setTill}
+          onChangeTerminal={() => {
+            if (pay.status === "setup") {
+              setTillOpen(false);
+              pay.pair();
+            } else if (confirm("Pair this iPad with a different terminal? You'll sign in to Zeller again. If you cancel part way, the current terminal stays paired.")) {
+              setTillOpen(false);
+              pay.changeTerminal();
+            }
+          }}
+          onClose={() => setTillOpen(false)}
+        />
+      )}
 
       {picking && (
         <OptionDialog

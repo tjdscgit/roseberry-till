@@ -373,3 +373,10 @@ h1, h2, p { margin: 0; }
 .held { display: flex; flex-direction: column; gap: 8px; padding: 4px 20px 8px; }
 .held-item { display: flex; align-items: center; gap: 8px; }
 .held-resume { flex-grow: 1; display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 14px; border-radius: 12px; border: 2px dashed var(--amber-line); background: var(--amber-bg); color: var(--amber-ink); font-size: 17px; font-weight: 700; }
+
+/* Which till is this */
+.dialog.till-dialog { width: min(560px, 96vw); gap: 16px; padding: 24px 28px 28px; overflow-y: auto; }
+.till-dialog .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.till-dialog h2 { font-size: 30px; }
+.till-dialog h3 { margin: 8px 0 0; font-size: 22px; }
+.till-dialog p { margin: 0; }

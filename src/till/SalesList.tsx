@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import type { Line, Sale } from "./types";
 import { kg, money, price } from "./money";
+import { saleNo } from "./till";
 import { ReceiptQr } from "./ReceiptQr";
 
-// Every sale kept on this iPad (the last 60 days), newest first, grouped by day.
+// Every sale from every till, newest first, grouped by day.
 
 const STATUS: Record<string, string> = {
   card_pending: "Being charged",
@@ -46,7 +47,7 @@ export function SalesList({ sales }: { sales: Sale[] }) {
   return (
     <div className="saleslist">
       <div className="toolbar">
-        <p className="sub grow">Sales on this iPad from the last 60 days. Tap a sale for its details and receipt.</p>
+        <p className="sub grow">Sales from every till. The first part of the number is the till. Tap a sale for its details and receipt.</p>
         <button className={`pill${showAll ? " on" : ""}`} onClick={() => setShowAll(!showAll)}>
           {showAll ? "Showing unpaid too" : "Show unpaid too"}
         </button>
@@ -69,7 +70,7 @@ export function SalesList({ sales }: { sales: Sale[] }) {
               <div key={s.id} className={`sale${open ? " open" : ""}${paid ? "" : " unpaid"}`}>
                 <button className="sale-row" aria-expanded={open} onClick={() => setOpenId(open ? null : s.id)}>
                   <span className="when num">{timeOf(s.createdAt)}</span>
-                  <span className="no">Sale {s.number}</span>
+                  <span className="no">Sale {saleNo(s)}</span>
                   <span className="what">{s.lines.map((l) => l.name).join(", ")}</span>
                   <span className="how">{paid ? (s.method === "card" ? "Card" : "Cash") : STATUS[s.status]}</span>
                   <span className="amt num">{money(s.total)}</span>
