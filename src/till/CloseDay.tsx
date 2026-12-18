@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import type { CashBook, DayClose, Sale } from "./types";
+import type { CashBook, DayClose, Payout, Sale } from "./types";
 import { money } from "./money";
+import { totalsByTill } from "./till";
 import { deviceId, useCash, useSettings } from "./storage";
 
 export const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -35,6 +36,7 @@ function closeText(c: DayClose, sales: Sale[]) {
   const done = sales.filter((s) => s.status === "complete" && c.days.includes(dayOf(s)));
   const gross = done.reduce((t, s) => t + s.total, 0);
   const diff = c.counted - c.expected;
+  const tills = totalsByTill(done);
   return [
     `Roseberry Growers — cash count`,
     `Market day${c.days.length > 1 ? "s" : ""}: ${c.days.map(dayLabel).join(", ")}`,
@@ -42,6 +44,7 @@ function closeText(c: DayClose, sales: Sale[]) {
     ``,
     `Sales: ${done.length}, total ${money(gross)}`,
     `Card: ${money(c.card)} (${c.cardCount} sales) — check against Zeller settlement`,
+    ...(tills.length > 1 ? tills.map((t) => `  ${t.label}: ${money(t.card)} (${t.cardCount} sales)`) : []),
     `Cash sales: ${money(c.cashSales)}`,
     ``,
     `Float: ${money(c.float)}`,
@@ -65,7 +68,7 @@ function download(name: string, text: string) {
 }
 
 export function CloseDay({ sales, onDone }: { sales: Sale[]; onDone: () => void }) {
-  const [book, setBook] = useCash();
+  const [book, cash] = useCash();
   const [settings, setSettings] = useSettings();
   const open = useMemo(() => uncounted(sales, book), [sales, book]);
   const today = ymd(new Date());
@@ -96,20 +99,24 @@ export function CloseDay({ sales, onDone }: { sales: Sale[]; onDone: () => void 
   const banked = counted == null ? null : counted - keep;
   const unsettled = sales.filter((s) => s.method === "card" && days.includes(dayOf(s)) && (s.status === "card_pending" || s.status === "card_unknown"));
 
+  // A day picked here that another till has since finished counting.
+  const countedElsewhere = days.filter((d) => !open.includes(d));
+  const tills = totalsByTill(inDays);
+
   const toggle = (d: string) => setDays((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d].sort()));
   const bump = (d: number, n: number) => setCoins((c) => ({ ...c, [d]: Math.max(0, (c[d] ?? 0) + n) }));
 
   const addPayout = () => {
     const amount = cents(poAmount);
     if (!amount) return;
-    setBook({ ...book, payouts: [...book.payouts, { id: crypto.randomUUID(), day: days.includes(poDay) ? poDay : days[0], amount, note: poNote.trim(), at: new Date().toISOString() }] });
+    cash.addPayout({ id: crypto.randomUUID(), day: days.includes(poDay) ? poDay : days[0], amount, note: poNote.trim(), at: new Date().toISOString() });
     setPoAmount("");
     setPoNote("");
   };
-  const removePayout = (id: string) => confirm("Remove this paid out?") && setBook({ ...book, payouts: book.payouts.filter((p) => p.id !== id) });
+  const removePayout = (p: Payout) => confirm("Remove this paid out?") && cash.removePayout(p);
 
   const save = () => {
-    if (counted == null || banked == null || !days.length) return;
+    if (counted == null || banked == null || !days.length || countedElsewhere.length) return;
     if (banked < 0 && !confirm(`Keeping ${money(keep)} is more than was counted. Save anyway?`)) return;
     const close: DayClose = {
       id: crypto.randomUUID(),
@@ -128,7 +135,7 @@ export function CloseDay({ sales, onDone }: { sales: Sale[]; onDone: () => void 
       countedAt: new Date().toISOString(),
       device: deviceId,
     };
-    setBook({ ...book, closes: [...book.closes, close] });
+    cash.addClose(close);
     if (keep !== usual) setSettings({ ...settings, float: keep });
     onDone();
   };
@@ -136,7 +143,7 @@ export function CloseDay({ sales, onDone }: { sales: Sale[]; onDone: () => void 
   const closed = [...book.closes].sort((a, b) => b.days[0].localeCompare(a.days[0])).slice(0, 8);
   const reopen = (c: DayClose) =>
     confirm(`Re-open ${c.days.map(dayLabel).join(", ")}? Its cash count will be deleted and it will need counting again.`) &&
-    setBook({ ...book, closes: book.closes.filter((x) => x.id !== c.id) });
+    cash.removeClose(c);
 
   return (
     <div className="reports close-day">
@@ -151,6 +158,12 @@ export function CloseDay({ sales, onDone }: { sales: Sale[]; onDone: () => void 
           {!open.length && <span className="sub">Every market day has been counted.</span>}
         </div>
         {days.length > 1 && <p className="sub pad">Counting {days.length} days together as one tin.</p>}
+        {countedElsewhere.length > 0 && (
+          <div className="periods pad">
+            <span className="warn">{countedElsewhere.map(dayLabel).join(", ")} has just been counted on another iPad.</span>
+            <button className="pill" onClick={() => setDays(days.filter((d) => open.includes(d)))}>OK, don't count it again</button>
+          </div>
+        )}
         {unsettled.length > 0 && <p className="warn pad">{unsettled.length} card payment(s) on this day are still being checked, so the card total may change.</p>}
       </section>
 
@@ -193,7 +206,7 @@ export function CloseDay({ sales, onDone }: { sales: Sale[]; onDone: () => void 
                 <div key={p.id} className="c">
                   <span className="grow">{p.note || "Paid out"}{days.length > 1 ? ` · ${dayLabel(p.day)}` : ""}</span>
                   <strong className="num">{money(p.amount)}</strong>
-                  <button className="link" onClick={() => removePayout(p.id)}>Remove</button>
+                  <button className="link" onClick={() => removePayout(p)}>Remove</button>
                 </div>
               ))}
               <div className="c">
@@ -233,10 +246,13 @@ export function CloseDay({ sales, onDone }: { sales: Sale[]; onDone: () => void 
             <div className="kv num"><span>To bank</span><strong>{banked == null ? "—" : money(banked)}</strong></div>
             <hr />
             <div className="kv num"><span>Card ({cardSales.length} sales)</span><strong>{money(card)}</strong></div>
+            {tills.length > 1 && tills.map((t) => (
+              <div key={t.label} className="kv minor num"><span>{t.label} ({t.cardCount})</span><span>{money(t.card)}</span></div>
+            ))}
             <span className="sub">Check this against the Zeller settlement for the day.</span>
             <hr />
             <input className="note" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn-go small" disabled={counted == null} onClick={save}>Save count</button>
+            <button className="btn-go small" disabled={counted == null || countedElsewhere.length > 0} onClick={save}>Save count</button>
           </section>
         </div>
       )}

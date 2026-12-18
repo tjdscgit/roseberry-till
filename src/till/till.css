@@ -373,3 +373,24 @@ h1, h2, p { margin: 0; }
 .held { display: flex; flex-direction: column; gap: 8px; padding: 4px 20px 8px; }
 .held-item { display: flex; align-items: center; gap: 8px; }
 .held-resume { flex-grow: 1; display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 14px; border-radius: 12px; border: 2px dashed var(--amber-line); background: var(--amber-bg); color: var(--amber-ink); font-size: 17px; font-weight: 700; }
+
+/* Which till is this */
+.dialog.till-dialog { width: min(560px, 96vw); gap: 16px; padding: 24px 28px 28px; overflow-y: auto; }
+.till-dialog .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.till-dialog h2 { font-size: 30px; }
+.till-dialog h3 { margin: 8px 0 0; font-size: 22px; }
+.till-dialog p { margin: 0; }
+
+/* Discounts */
+.discounts { flex-grow: 1; display: flex; gap: 28px; padding: 24px 28px; min-height: 0; overflow-y: auto; }
+.discounts h2 { font-size: 28px; margin: 0; }
+.disc-new { width: 380px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; }
+.disc-list { flex-grow: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.disc-row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 2px solid var(--line); border-radius: 14px; background: #fff; }
+.disc-row.off { opacity: 0.55; }
+.disc-row .grow { flex-grow: 1; min-width: 0; }
+.disc-row .n { font-size: 20px; font-weight: 700; }
+.disc-row .d { font-size: 17px; color: var(--muted); }
+.disc-row .icon-btn { width: 52px; height: 52px; }
+.toggle { width: 88px; height: 52px; border-radius: 26px; border: 2px solid var(--line); background: #fff; font-size: 18px; font-weight: 700; color: var(--muted); }
+.toggle.on { border-color: var(--go); background: var(--go); color: #fff; }

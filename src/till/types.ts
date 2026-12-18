@@ -32,6 +32,20 @@ export interface Line {
   grams?: number;
   amount: number; // cents
   gst: Gst;
+  // Set when a discount priced this line: the normal unit price, and the discount's name.
+  fullPrice?: number;
+  discount?: string;
+}
+
+// A price break: this product, sold this way, at `min` or more (grams for kg, items for each)
+// is `price` cents (per kg or per item) instead. Only discounts that are `on` apply.
+export interface Discount {
+  id: string;
+  productId: string;
+  optionId: string;
+  min: number;
+  price: number;
+  on: boolean;
 }
 
 // complete      money taken (cash, or card approved)
@@ -57,6 +71,8 @@ export interface Sale {
   acknowledged?: boolean;
   // Which till took it (see deviceId in storage.ts). Only that till chases its card result.
   device?: string;
+  // The till number that iPad had at the time (1 or 2). Sale numbers count up separately per till.
+  till?: number;
   // Made-up sale loaded for testing; can be removed in one go from the report screen.
   test?: boolean;
 }

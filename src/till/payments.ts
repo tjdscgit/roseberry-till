@@ -50,6 +50,10 @@ function statusFromError(e: SdkError): SaleStatus {
   return "card_unknown";
 }
 
+// Where the Zeller SDK (0.2.3) keeps its sign-in and the id the terminal is paired to. setup()
+// only offers a choice of terminal when nothing is paired, so changing means starting afresh.
+const ZELLER_KEYS = ["zeller.config", "zeller.serial"];
+
 export function newReference() {
   const rand = Math.random().toString(36).slice(2, 8).padEnd(6, "0");
   return `rg-${new Date().toISOString()}-${rand}`;
@@ -68,6 +72,7 @@ export function usePayments({ upsert, get, all }: Store) {
   const [step, setStep] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const recovering = useRef(false);
   const purchaseRef = useRef<ReturnType<typeof terminal.purchase> | null>(null);
 
   // One SDK call at a time; a second call would get Operation Busy.
@@ -107,6 +112,17 @@ export function usePayments({ upsert, get, all }: Store) {
     await run("setup", null, () => terminal.setup());
     await checkTerminal();
   }, [run, terminal, checkTerminal]);
+
+  // Pair a different terminal. If that isn't finished, the old pairing is put back.
+  const changeTerminal = useCallback(async () => {
+    if (busyRef.current || purchaseRef.current || recovering.current) return;
+    if (all().some((s) => isMine(s) && (s.status === "card_pending" || s.status === "card_unknown"))) return;
+    const old = ZELLER_KEYS.map((k) => [k, localStorage.getItem(k)] as const);
+    ZELLER_KEYS.forEach((k) => localStorage.removeItem(k));
+    const r = await run("setup (change terminal)", null, () => terminal.setup());
+    if (r !== true) for (const [k, v] of old) v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+    await checkTerminal();
+  }, [all, run, terminal, checkTerminal]);
 
   const applyResult = useCallback(
     (saleId: string, r: Awaited<ReturnType<typeof terminal.purchase>>, late: boolean) => {
@@ -199,7 +215,6 @@ export function usePayments({ upsert, get, all }: Store) {
   );
 
   // Find the true result of card sales still pending or unknown.
-  const recovering = useRef(false);
   const recover = useCallback(
     async (only?: string) => {
       if (recovering.current || busyRef.current || purchaseRef.current) return;
@@ -265,5 +280,5 @@ export function usePayments({ upsert, get, all }: Store) {
     };
   }, [checkTerminal, recover]);
 
-  return { status, statusText, step, busy, checkTerminal, pair, charge, cancel, recover };
+  return { status, statusText, step, busy, checkTerminal, pair, changeTerminal, charge, cancel, recover };
 }

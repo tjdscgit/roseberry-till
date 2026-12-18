@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { initializeApp } from "firebase/app";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -97,6 +99,15 @@ export function watchSales(onError: (e: Error) => void, onList: (list: Sale[]) =
 
 // Shared settings (card fee, front page layout): one document each in "config", under `value`.
 export const putConfig = (name: string, value: unknown) => setDoc(doc(db, "config", name), { value, updatedAt: serverTimestamp() });
+
+// Adds or removes one entry of a list inside a shared setting. Firebase applies it to whatever
+// the list holds by then, so changes from two tills are both kept.
+export const changeConfigList = (name: string, list: string, action: "add" | "remove", item: unknown) =>
+  setDoc(
+    doc(db, "config", name),
+    { value: { [list]: action === "add" ? arrayUnion(item) : arrayRemove(item) }, updatedAt: serverTimestamp() },
+    { merge: true }
+  );
 
 // onMissing: Firebase confirmed there is no such setting yet.
 export function watchConfig<T>(name: string, onError: (e: Error) => void, onValue: (value: T | null) => void, onMissing?: () => void) {
