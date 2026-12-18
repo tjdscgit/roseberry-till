@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HeldSale, Line, Product } from "./types";
-import { kg, money, optionPrice, price } from "./money";
+import { kg, money, optionPrice, price, weightAmount } from "./money";
 import { basketTotal, itemCount } from "./basket";
 import { Back, Close, Minus, Plus, Search } from "./Icons";
 import { Photo } from "./Photo";
@@ -322,9 +322,18 @@ export function Sell({ products, lines, canCard, cardLabel, onTap, onQty, onRemo
                   <div className="info">
                     <div className="n">{l.name}</div>
                     <div className="d">{lineDetail(l)}</div>
+                    {l.fullPrice && (
+                      <div className="disc-tag">
+                        Discount · {l.discount} · was {price(l.fullPrice)}
+                        {l.unit === "kg" ? "/kg" : " each"}
+                      </div>
+                    )}
                   </div>
                   <div className="side">
-                    <span className="amt num">{money(l.amount)}</span>
+                    {l.fullPrice && (
+                      <s className="was num">{money(l.unit === "kg" ? weightAmount(l.grams ?? 0, l.fullPrice) : l.qty * l.fullPrice)}</s>
+                    )}
+                    <span className={`amt num${l.fullPrice ? " disc" : ""}`}>{money(l.amount)}</span>
                     <div className="ctrl">
                       {l.unit === "each" ? (
                         <>

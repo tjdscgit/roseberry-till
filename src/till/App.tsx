@@ -224,7 +224,7 @@ export default function App() {
           Products
         </button>
         <button className="btn-light" onClick={() => setScreen({ name: "discounts" })}>
-          Discounts{discounts.some((d) => d.on) ? ` � ${discounts.filter((d) => d.on).length} on` : ""}
+          Discounts{discounts.some((d) => d.on) ? ` · ${discounts.filter((d) => d.on).length} on` : ""}
         </button>
         <button className="btn-light" onClick={() => setScreen({ name: "reports" })}>
           Today {money(today.gross)} · {today.count} sale{today.count === 1 ? "" : "s"}

@@ -394,3 +394,6 @@ h1, h2, p { margin: 0; }
 .disc-row .icon-btn { width: 52px; height: 52px; }
 .toggle { width: 88px; height: 52px; border-radius: 26px; border: 2px solid var(--line); background: #fff; font-size: 18px; font-weight: 700; color: var(--muted); }
 .toggle.on { border-color: var(--go); background: var(--go); color: #fff; }
+.disc-tag { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 8px; background: var(--go); color: #fff; font-size: 14px; font-weight: 700; }
+.line .was { font-size: 15px; color: var(--muted); }
+.line .amt.disc { color: var(--go); }
