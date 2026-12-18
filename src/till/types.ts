@@ -32,6 +32,20 @@ export interface Line {
   grams?: number;
   amount: number; // cents
   gst: Gst;
+  // Set when a discount priced this line: the normal unit price, and the discount's name.
+  fullPrice?: number;
+  discount?: string;
+}
+
+// A price break: this product, sold this way, at `min` or more (grams for kg, items for each)
+// is `price` cents (per kg or per item) instead. Only discounts that are `on` apply.
+export interface Discount {
+  id: string;
+  productId: string;
+  optionId: string;
+  min: number;
+  price: number;
+  on: boolean;
 }
 
 // complete      money taken (cash, or card approved)

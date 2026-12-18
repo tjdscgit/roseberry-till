@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import { changeConfigList, putConfig, putSale, removeSale, watchConfig, watchSales } from "./firebase";
 
-import type { CashBook, DayClose, HeldSale, Payout, Sale } from "./types";
+import type { CashBook, DayClose, Discount, HeldSale, Payout, Sale } from "./types";
 
 // localStorage is this iPad's own record, written synchronously so nothing is lost if the page
 // dies mid-payment. Sales and shared settings are also copied to Firebase, so every till sees
@@ -142,7 +142,7 @@ function useShared<T>(name: string, key: string, fallback: T, adopt?: (mine: T, 
     (v: T) => {
       write(key, v);
       tell(key, v);
-      putConfig(name, v).catch((e) => syncFailed(name === "home" ? "Front page not saved online" : "Settings not saved online", e));
+      putConfig(name, v).catch((e) => syncFailed(name === "home" ? "Front page not saved online" : name === "discounts" ? "Discounts not saved online" : "Settings not saved online", e));
     },
     [name, key]
   );
@@ -315,6 +315,10 @@ const adoptPhotos = (mine: HomeTile[] | null, shared: HomeTile[] | null): HomeTi
   return added ? merged : null;
 };
 export const useHome = () => useShared<HomeTile[] | null>("home", HOME_KEY, null, adoptPhotos);
+
+// Price breaks, shared by every till.
+const DISCOUNTS_KEY = "roseberry-till.discounts.v1";
+export const useDiscounts = () => useShared<Discount[]>("discounts", DISCOUNTS_KEY, []);
 
 // Baskets on hold. This iPad only: the customer comes back to the same till.
 const HELD_KEY = "roseberry-till.held.v1";

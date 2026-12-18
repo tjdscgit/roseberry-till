@@ -1,4 +1,4 @@
-import type { Line, Option, Product, Sale } from "./types";
+import type { Discount, Line, Option, Product, Sale } from "./types";
 import { gstIncluded, weightAmount } from "./money";
 
 export function addEach(lines: Line[], p: Product, o: Option, qty: number): Line[] {
@@ -35,6 +35,29 @@ export function changeQty(lines: Line[], key: string, qty: number): Line[] {
   if (qty <= 0) return lines.filter((l) => l.key !== key);
   return lines.map((l) => (l.key === key ? { ...l, qty, amount: qty * l.unitPrice } : l));
 }
+
+const optionOf = (l: Line) => l.key.split(":")[1];
+
+// Prices the basket with whichever discounts are on. Lines in the basket always keep their
+// normal price; this works out what is charged. A weighed line counts on its own weight.
+export function applyDiscounts(lines: Line[], discounts: Discount[]): Line[] {
+  const on = discounts.filter((d) => d.on);
+  return lines.map((l) => {
+    const { fullPrice, discount: _, ...plain } = l;
+    const base = { ...plain, unitPrice: fullPrice ?? l.unitPrice };
+    const size = base.unit === "kg" ? base.grams ?? 0 : base.qty;
+    const best = on
+      .filter((d) => d.productId === base.productId && d.optionId === optionOf(base) && size >= d.min && d.price < base.unitPrice)
+      .sort((a, b) => a.price - b.price)[0];
+    const at = best ? best.price : base.unitPrice;
+    const amount = base.unit === "kg" ? weightAmount(base.grams ?? 0, at) : base.qty * at;
+    if (!best) return { ...base, amount };
+    return { ...base, unitPrice: at, amount, fullPrice: base.unitPrice, discount: discountName(best, base.unit) };
+  });
+}
+
+export const discountName = (d: Discount, unit: "each" | "kg") =>
+  unit === "kg" ? `${(d.min / 1000).toString()} kg or more` : `${d.min} or more`;
 
 export const removeLine = (lines: Line[], key: string) => lines.filter((l) => l.key !== key);
 

@@ -5,8 +5,8 @@ import { SignIn } from "./SignIn";
 import { Products } from "./Products";
 import { SalesList } from "./SalesList";
 import { money } from "./money";
-import { addEach, addWeight, basketTotal, changeQty, removeLine, summarise } from "./basket";
-import { deviceId, isMine, isToday, useHeld, useSales, useSync, useTill } from "./storage";
+import { addEach, addWeight, applyDiscounts, basketTotal, changeQty, removeLine, summarise } from "./basket";
+import { deviceId, isMine, isToday, useDiscounts, useHeld, useSales, useSync, useTill } from "./storage";
 import { newReference, usePayments } from "./payments";
 import { Back, WifiOff } from "./Icons";
 import { Sell } from "./Sell";
@@ -15,6 +15,7 @@ import { Card, Cash, Done } from "./Checkout";
 import { saleNo, usedElsewhereToday } from "./till";
 import { TillDialog } from "./TillDialog";
 import { Reports } from "./Reports";
+import { Discounts } from "./Discounts";
 
 type Screen =
   | { name: "sell" }
@@ -23,6 +24,7 @@ type Screen =
   | { name: "done"; saleId: string }
   | { name: "reports" }
   | { name: "products" }
+  | { name: "discounts" }
   | { name: "sales" };
 
 function useOnline() {
@@ -63,6 +65,9 @@ export default function App() {
   const products = useMemo(() => allProducts.filter((p) => !p.hidden && p.options.length), [allProducts]);
 
   const [lines, setLines] = useState<Line[]>([]);
+  const [discounts, setDiscounts] = useDiscounts();
+  // What is charged: the basket with any discounts that are on.
+  const priced = useMemo(() => applyDiscounts(lines, discounts), [lines, discounts]);
   const [screen, setScreen] = useState<Screen>({ name: "sell" });
   const [picking, setPicking] = useState<Product | null>(null);
 
@@ -70,7 +75,7 @@ export default function App() {
   const [tillOpen, setTillOpen] = useState(false);
   const tillClash = useMemo(() => till !== null && usedElsewhereToday(sales, till), [sales, till]);
 
-  const total = basketTotal(lines);
+  const total = basketTotal(priced);
   const [held, setHeld] = useHeld();
   const hold = () => {
     if (!lines.length) return;
@@ -114,7 +119,7 @@ export default function App() {
       id,
       number: nextNumber(till),
       createdAt: new Date().toISOString(),
-      lines,
+      lines: priced,
       total,
       method: "card",
       status: "card_pending",
@@ -134,7 +139,7 @@ export default function App() {
       id,
       number: nextNumber(till),
       createdAt: new Date().toISOString(),
-      lines,
+      lines: priced,
       total,
       method: "cash",
       status: "complete",
@@ -218,13 +223,16 @@ export default function App() {
         <button className="btn-light" onClick={() => setScreen({ name: "products" })}>
           Products
         </button>
+        <button className="btn-light" onClick={() => setScreen({ name: "discounts" })}>
+          Discounts{discounts.some((d) => d.on) ? ` · ${discounts.filter((d) => d.on).length} on` : ""}
+        </button>
         <button className="btn-light" onClick={() => setScreen({ name: "reports" })}>
           Today {money(today.gross)} Â· {today.count} sale{today.count === 1 ? "" : "s"}
         </button>
       </header>
     ) : (
       <header className="topbar">
-        {(screen.name === "cash" || screen.name === "reports" || screen.name === "products" || screen.name === "sales") && (
+        {(screen.name === "cash" || screen.name === "reports" || screen.name === "products" || screen.name === "discounts" || screen.name === "sales") && (
           <button className="btn-back" onClick={toSell}>
             <Back /> {screen.name === "cash" ? "Back to basket" : "Back to till"}
           </button>
@@ -235,6 +243,7 @@ export default function App() {
           {screen.name === "done" && `Sale ${get(screen.saleId) ? saleNo(get(screen.saleId)!) : ""}`}
           {screen.name === "reports" && "Report"}
           {screen.name === "products" && "Products"}
+          {screen.name === "discounts" && "Discounts"}
           {screen.name === "sales" && "Sales"}
         </h1>
         {screen.name === "products" && (
@@ -303,7 +312,7 @@ export default function App() {
           )}
           <Sell
             products={products}
-            lines={lines}
+            lines={priced}
             canCard={canCard}
             cardLabel={cardLabel}
             onTap={tap}
@@ -340,6 +349,8 @@ export default function App() {
       {screen.name === "reports" && <Reports sales={sales} onReplace={replace} />}
 
       {screen.name === "products" && <Products products={allProducts} />}
+
+      {screen.name === "discounts" && <Discounts products={allProducts} discounts={discounts} onSave={setDiscounts} />}
 
       {screen.name === "sales" && <SalesList sales={sales} />}
 
